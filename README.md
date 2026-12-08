@@ -90,6 +90,7 @@ flowchart RL
 - モデルを UI で選択し、プルからウォームアップまで自動実行
 - Inline と Standalone の 2 つのチャットモードを選択可能
 - **ddgs による Web 検索 RAG 機能**（DuckDuckGo・Bing・Google などのメタ検索。UI トグルで ON/OFF、検索結果の出典リンクを表示）
+- 思考（thinking）対応モデルでは、思考の ON/OFF を UI トグルで切り替え可能（既定は OFF で高速に応答）
 - メッセージのコピー・編集・リトライ、Markdown レンダリングをサポート
 
 ### クイックスタート
@@ -143,14 +144,32 @@ ON にした状態でメッセージを送信すると、LLM が直前の会話�
 
 検索結果は 5 分間キャッシュされます。検索エンジンのレート制限が発生した場合は、少し時間を置いて再試行してください。
 
+### 思考（thinking）モード
+
+選択したモデルが思考（thinking）に対応している場合、Chat UI にトグルボタン（🧠 思考）が表示されます。
+
+- **OFF（既定）**：思考を省いてすぐに回答します
+- **ON**：回答の前にモデルが考える過程を折りたたみ欄に表示します。回答が始まると欄は閉じ、クリックで再度開けます。考えるぶん応答は遅くなります
+
+会話履歴には回答だけが残り、思考の内容は次の質問には送られません。
+
 ### モデル設定
 
 `Model Registry` セルで、起動するモデルをカンマ区切りで指定します。
 
 ```python
-model_list = "nemotron-3-nano:4b, ministral-3:3b, qwen3.5:4b"
+model_list = "qwen3.5:4b, gemma4:e4b, nemotron-3-nano:4b, qwen3.5:0.8b"
 num_ctx    = 8192
 ```
+
+既定のリストは、T4 GPU で快適に動く軽量なチャット向けモデルです。
+
+| モデル | サイズ | 特徴 |
+|:---|:---:|:---|
+| `qwen3.5:4b` | 3.3 GB | 既定。日本語に強く、思考に対応 |
+| `gemma4:e4b` | 6.6 GB | Google 製。思考に対応 |
+| `nemotron-3-nano:4b` | 2.8 GB | NVIDIA 製の小型モデル |
+| `qwen3.5:0.8b` | 1.3 GB | 最軽量。動作確認向け |
 
 モデル名は [https://ollama.com/search](https://ollama.com/search) でご確認いただけます。
 
@@ -169,7 +188,7 @@ num_ctx    = 8192
 - LLM Engine: Ollama
 - Tunnel: Cloudflare Tunnel (cloudflared)
 - Standalone Server: FastAPI / uvicorn / httpx
-- Web Search RAG: ddgs（DuckDuckGo・Bing・Google などのメタ検索）/ cachetools
+- Web Search RAG: ddgs（DuckDuckGo・Bing・Google などのメタ検索）
 - UI: ipywidgets · marked.js · DOMPurify
 
 ### ライセンス

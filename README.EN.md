@@ -90,6 +90,7 @@ flowchart RL
 - Select a model in the UI; pull and warmup run automatically
 - Two chat modes: Inline and Standalone
 - **Web Search RAG powered by ddgs** (metasearch across DuckDuckGo, Bing, Google, etc.) — toggle ON/OFF in the chat UI, with source links displayed alongside responses
+- Thinking toggle for thinking-capable models (off by default for fast replies)
 - Supports message copy, edit, retry, and Markdown rendering
 
 ### Quick Start
@@ -143,14 +144,32 @@ The following parameters can be configured at the top of the `Server` cell.
 
 Search results are cached for 5 minutes. If a search engine rate limit error occurs, wait a moment before retrying.
 
+### Thinking Mode
+
+If the selected model supports thinking, the chat UI shows a 🧠 Think toggle.
+
+- **OFF (default)**: the model skips thinking and answers right away
+- **ON**: the model's reasoning streams into a collapsible block before the answer. The block closes once the answer starts and can be reopened with a click. Replies take longer
+
+Only the answer is kept in the conversation history; thinking is not sent with later messages.
+
 ### Model Configuration
 
 Specify models as a comma-separated list in the `Model Registry` cell.
 
 ```python
-model_list = "gemma3:1b, qwen3.5:0.8b, nemotron-3-nano:4b, ministral-3:3b"
+model_list = "qwen3.5:4b, gemma4:e4b, nemotron-3-nano:4b, qwen3.5:0.8b"
 num_ctx    = 8192
 ```
+
+The default list holds lightweight chat models that run comfortably on a T4 GPU.
+
+| Model | Size | Notes |
+|:---|:---:|:---|
+| `qwen3.5:4b` | 3.3 GB | Default. Strong multilingual support, thinking-capable |
+| `gemma4:e4b` | 6.6 GB | By Google. Thinking-capable |
+| `nemotron-3-nano:4b` | 2.8 GB | Compact model by NVIDIA |
+| `qwen3.5:0.8b` | 1.3 GB | Lightest. Good for quick checks |
 
 Find available model names at [https://ollama.com/search](https://ollama.com/search).
 
@@ -169,7 +188,7 @@ Find available model names at [https://ollama.com/search](https://ollama.com/sea
 - LLM Engine: Ollama
 - Tunnel: Cloudflare Tunnel (cloudflared)
 - Standalone Server: FastAPI / uvicorn / httpx
-- Web Search RAG: ddgs (metasearch: DuckDuckGo, Bing, Google, etc.) / cachetools
+- Web Search RAG: ddgs (metasearch: DuckDuckGo, Bing, Google, etc.)
 - UI: ipywidgets · marked.js · DOMPurify
 
 ### License
