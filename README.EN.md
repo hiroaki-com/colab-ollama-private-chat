@@ -17,6 +17,8 @@ https://github.com/user-attachments/assets/c4feb357-516b-41da-aa17-8844c5c7b3a8
 
 Run Ollama on Google Colab's GPU and chat privately with local LLMs — all within the same notebook. No data sent to external APIs, no logs stored anywhere. Stateless by design: everything is cleared instantly on browser reload.
 
+> Search queries are sent to external search engines only when Web Search is ON. The chat UI also loads marked.js and DOMPurify (cdnjs) and Google Fonts.
+
 #### Communication Flow
 
 **Upstream (Request Flow)**
@@ -24,63 +26,47 @@ Run Ollama on Google Colab's GPU and chat privately with local LLMs — all with
 ```mermaid
 flowchart LR
     subgraph UI_Layer ["Client UI Layer"]
-        UI_D[Colab Cell UI<br>Direct]
-        UI_T[Colab Cell UI<br>Tunnel]
+        UI_D[Colab Cell UI<br>Inline]
         UI_S[Standalone<br>Browser UI]
     end
-    subgraph Route_Direct ["1. Inline: Direct"]
+    subgraph Route_Direct ["1. Inline Mode"]
         Kernel[Python Kernel]
     end
-    subgraph Route_Tunnel ["2. Inline: Tunnel Backup"]
-        Edge_1[Cloudflare Edge]
-        CF_1[cloudflared]
-    end
-    subgraph Route_Standalone ["3. Standalone Mode"]
+    subgraph Route_Standalone ["2. Standalone Mode"]
         Edge_2[Cloudflare Edge]
         CF_2[cloudflared]
-        FastAPI[FastAPI Proxy 11435]
+        FastAPI[FastAPI 11435<br>/api/chat · /api/search]
     end
-    Ollama[Ollama Server<br>11434]
+    Ollama[Ollama Server<br>localhost:11434]
     %% Data Flow
     UI_D -- "invokeFunction<br>(Colab RPC)" --> Kernel
     Kernel -- "HTTP POST" --> Ollama
-    UI_T -- "HTTPS fetch" --> Edge_1
-    Edge_1 --> CF_1
-    CF_1 -- "HTTP POST" --> Ollama
     UI_S -- "HTTPS fetch" --> Edge_2
     Edge_2 --> CF_2
     CF_2 --> FastAPI
-    FastAPI -- "Proxy POST" --> Ollama
+    FastAPI -- "HTTP POST" --> Ollama
 ```
 
 **Downstream (Response Flow)**
 
 ```mermaid
 flowchart RL
-    Ollama[Ollama Server<br>11434]
-    subgraph Route_Direct ["1. Inline: Direct"]
-        Kernel["Python Kernel<br>(Job store / buffer)"]
+    Ollama[Ollama Server<br>localhost:11434]
+    subgraph Route_Direct ["1. Inline Mode"]
+        Kernel["Python Kernel<br>(Job store / chunks)"]
     end
-    subgraph Route_Tunnel ["2. Inline: Tunnel Backup"]
-        CF_1[cloudflared]
-        Edge_1[Cloudflare Edge]
-    end
-    subgraph Route_Standalone ["3. Standalone Mode"]
-        FastAPI["FastAPI Proxy 11435"]
+    subgraph Route_Standalone ["2. Standalone Mode"]
+        FastAPI["FastAPI 11435"]
         CF_2[cloudflared]
         Edge_2[Cloudflare Edge]
     end
     subgraph UI_Layer ["Client UI Layer"]
-        UI_D[Colab Cell UI<br>Direct]
-        UI_T[Colab Cell UI<br>Tunnel]
+        UI_D[Colab Cell UI<br>Inline]
         UI_S[Standalone<br>Browser UI]
     end
     %% Data Flow
     Ollama -. "NDJSON stream" .-> Kernel
-    Kernel -. "Base64 delta + Status<br>(poll reply)" .-> UI_D
-    Ollama -. "NDJSON stream" .-> CF_1
-    CF_1 -. "Tunnel stream" .-> Edge_1
-    Edge_1 -. "ReadableStream chunk<br>(TextDecoder)" .-> UI_T
+    Kernel -. "JSON chunks<br>(poll reply)" .-> UI_D
     Ollama -. "NDJSON stream" .-> FastAPI
     FastAPI -. "StreamingResponse" .-> CF_2
     CF_2 -. "Tunnel stream" .-> Edge_2
@@ -89,11 +75,11 @@ flowchart RL
 
 | Component | Role |
 |:---|:---|
-| **Chat UI — Inline** | Renders inside the Colab output cell. Switch between `Direct` (kernel internal) and `Tunnel (Backup)` via tabs |
-| **Chat UI — Standalone** | A standalone UI in a separate browser tab. Accessible from other devices via Cloudflare Tunnel |
-| **Ollama Server** | Started with `OLLAMA_HOST=0.0.0.0:11434`. Flash Attention and KV cache optimizations enabled |
-| **Cloudflare Tunnel** | Issues a public URL with no sign-up or token required. Standalone mode proxies through FastAPI on a dedicated port (11435) |
-| **Web Search RAG** | Augments LLM responses with DuckDuckGo search results. Toggle ON/OFF from the chat UI |
+| **Chat UI — Inline** | Renders inside the Colab output cell. Talks to Ollama through Colab's internal kernel communication |
+| **Chat UI — Standalone** | A standalone UI in a separate browser tab. Accessible from other devices via Cloudflare Tunnel. Only the chat and search APIs are exposed |
+| **Ollama Server** | Runs on `localhost:11434` and is not exposed. Flash Attention and KV cache optimizations enabled |
+| **Cloudflare Tunnel** | Issues a public URL with no sign-up or token required. Exposes only Standalone mode's FastAPI (port 11435) |
+| **Web Search RAG** | Augments LLM responses with web search results from ddgs (a metasearch across DuckDuckGo, Bing, Google, etc.). Toggle ON/OFF from the chat UI |
 | **Model (VRAM)** | Loaded into T4 GPU VRAM. Warmup runs automatically on startup |
 
 #### Key Features
@@ -103,7 +89,7 @@ flowchart RL
 - Uses Cloudflare Tunnel — no ngrok account or token required
 - Select a model in the UI; pull and warmup run automatically
 - Two chat modes: Inline and Standalone
-- **Web Search RAG powered by DuckDuckGo** — toggle ON/OFF in the chat UI, with source links displayed alongside responses
+- **Web Search RAG powered by ddgs** (metasearch across DuckDuckGo, Bing, Google, etc.) — toggle ON/OFF in the chat UI, with source links displayed alongside responses
 - Supports message copy, edit, retry, and Markdown rendering
 
 ### Quick Start
@@ -128,24 +114,21 @@ https://colab.research.google.com/github/hiroaki-com/colab-ollama-private-chat/b
 
 #### Inline Mode
 
-Runs inside the Colab output cell. Switch the connection method via tabs.
-
-| Mode | Description |
-|:---|:---|
-| **Direct** (recommended) | Uses Colab kernel internal communication. Fast and stable |
-| **Tunnel (Backup)** | Connects via Cloudflare Tunnel. Use as a fallback when Direct is unstable |
+Runs inside the Colab output cell. Fast and stable, using Colab's internal kernel communication.
 
 #### Standalone Mode
 
 A fully independent UI that opens in a separate browser tab. A FastAPI server and dedicated Cloudflare Tunnel are started automatically — just open the displayed URL to start chatting. Sharing with other devices such as smartphones is also supported.
 
+> ⚠️ The issued URL has no authentication. Anyone who knows the URL can use it, so be careful who you share it with.
+
 ### Web Search RAG
 
 https://github.com/user-attachments/assets/cf1d710a-5874-42d7-9c35-97fbb8198ca9
 
-When the `Server` cell runs, a DuckDuckGo search engine is initialized. Toggle it on or off using the 🔍 Web Search button in the chat UI.
+When the `Server` cell runs, web search (ddgs) is initialized. Toggle it on or off using the 🔍 Web Search button in the chat UI.
 
-When enabled, the LLM automatically extracts a search keyword from the user's message, fetches results from DuckDuckGo, and uses them as context to generate a grounded response. Source links for the retrieved results are displayed below the AI's reply.
+When enabled, the LLM writes a search query that takes the recent conversation into account, fetches results with ddgs (a metasearch across DuckDuckGo, Bing, Google, etc.), and uses them as context to generate a grounded response. Source links for the retrieved results are displayed below the AI's reply.
 
 #### Search Parameters
 
@@ -158,7 +141,7 @@ The following parameters can be configured at the top of the `Server` cell.
 | `SEARCH_TIME_LIMIT` | Time filter for search results (None / Today / 1 Week / 1 Month / 1 Year) | `None` |
 | `SEARCH_REGION` | Region/language for search (English (US) / English (UK) / Japanese / Global / etc.) | `English (US)` |
 
-Search results are cached for 5 minutes. If a DuckDuckGo rate limit error occurs, wait a moment before retrying.
+Search results are cached for 5 minutes. If a search engine rate limit error occurs, wait a moment before retrying.
 
 ### Model Configuration
 
@@ -186,7 +169,7 @@ Find available model names at [https://ollama.com/search](https://ollama.com/sea
 - LLM Engine: Ollama
 - Tunnel: Cloudflare Tunnel (cloudflared)
 - Standalone Server: FastAPI / uvicorn / httpx
-- Web Search RAG: DuckDuckGo Search (ddgs) / cachetools
+- Web Search RAG: ddgs (metasearch: DuckDuckGo, Bing, Google, etc.) / cachetools
 - UI: ipywidgets · marked.js · DOMPurify
 
 ### License
@@ -198,7 +181,7 @@ MIT License. See [LICENSE](LICENSE) for details.
 - [Ollama](https://ollama.com/) — local LLM runtime
 - [Google Colab](https://colab.research.google.com/) — free GPU environment
 - [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) — secure tunneling with no sign-up required
-- [DuckDuckGo Search](https://pypi.org/project/ddgs/) — privacy-respecting web search engine
+- [ddgs](https://pypi.org/project/ddgs/) — metasearch library across multiple search engines
 
 ### Support
 

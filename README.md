@@ -17,6 +17,8 @@ https://github.com/user-attachments/assets/c6e13476-5acc-4a16-ba42-b7dae86225f2
 
 Google Colab の GPU 上で Ollama を動作させ、同一ノートブック内でローカル LLM とプライベートにチャットできます。外部 API への送信なし、ログ保存なし。ブラウザリロードで即時消去されるステートレス設計です。
 
+> Web 検索を ON にしたときだけ、検索クエリを外部の検索エンジンへ送ります。また、チャット UI は marked.js・DOMPurify（cdnjs）と Google Fonts を読み込みます。
+
 #### 通信フロー
 
 **Upstream（リクエストフロー）**
@@ -24,63 +26,47 @@ Google Colab の GPU 上で Ollama を動作させ、同一ノートブック内
 ```mermaid
 flowchart LR
     subgraph UI_Layer ["Client UI Layer"]
-        UI_D[Colab Cell UI<br>Direct]
-        UI_T[Colab Cell UI<br>Tunnel]
+        UI_D[Colab Cell UI<br>Inline]
         UI_S[Standalone<br>Browser UI]
     end
-    subgraph Route_Direct ["1. Inline: Direct"]
+    subgraph Route_Direct ["1. Inline Mode"]
         Kernel[Python Kernel]
     end
-    subgraph Route_Tunnel ["2. Inline: Tunnel Backup"]
-        Edge_1[Cloudflare Edge]
-        CF_1[cloudflared]
-    end
-    subgraph Route_Standalone ["3. Standalone Mode"]
+    subgraph Route_Standalone ["2. Standalone Mode"]
         Edge_2[Cloudflare Edge]
         CF_2[cloudflared]
-        FastAPI[FastAPI Proxy 11435]
+        FastAPI[FastAPI 11435<br>/api/chat · /api/search]
     end
-    Ollama[Ollama Server<br>11434]
+    Ollama[Ollama Server<br>localhost:11434]
     %% Data Flow
     UI_D -- "invokeFunction<br>(Colab RPC)" --> Kernel
     Kernel -- "HTTP POST" --> Ollama
-    UI_T -- "HTTPS fetch" --> Edge_1
-    Edge_1 --> CF_1
-    CF_1 -- "HTTP POST" --> Ollama
     UI_S -- "HTTPS fetch" --> Edge_2
     Edge_2 --> CF_2
     CF_2 --> FastAPI
-    FastAPI -- "Proxy POST" --> Ollama
+    FastAPI -- "HTTP POST" --> Ollama
 ```
 
 **Downstream（レスポンスフロー）**
 
 ```mermaid
 flowchart RL
-    Ollama[Ollama Server<br>11434]
-    subgraph Route_Direct ["1. Inline: Direct"]
-        Kernel["Python Kernel<br>(Job store / buffer)"]
+    Ollama[Ollama Server<br>localhost:11434]
+    subgraph Route_Direct ["1. Inline Mode"]
+        Kernel["Python Kernel<br>(Job store / chunks)"]
     end
-    subgraph Route_Tunnel ["2. Inline: Tunnel Backup"]
-        CF_1[cloudflared]
-        Edge_1[Cloudflare Edge]
-    end
-    subgraph Route_Standalone ["3. Standalone Mode"]
-        FastAPI["FastAPI Proxy 11435"]
+    subgraph Route_Standalone ["2. Standalone Mode"]
+        FastAPI["FastAPI 11435"]
         CF_2[cloudflared]
         Edge_2[Cloudflare Edge]
     end
     subgraph UI_Layer ["Client UI Layer"]
-        UI_D[Colab Cell UI<br>Direct]
-        UI_T[Colab Cell UI<br>Tunnel]
+        UI_D[Colab Cell UI<br>Inline]
         UI_S[Standalone<br>Browser UI]
     end
     %% Data Flow
     Ollama -. "NDJSON stream" .-> Kernel
-    Kernel -. "Base64 delta + Status<br>(poll reply)" .-> UI_D
-    Ollama -. "NDJSON stream" .-> CF_1
-    CF_1 -. "Tunnel stream" .-> Edge_1
-    Edge_1 -. "ReadableStream chunk<br>(TextDecoder)" .-> UI_T
+    Kernel -. "JSON chunks<br>(poll reply)" .-> UI_D
     Ollama -. "NDJSON stream" .-> FastAPI
     FastAPI -. "StreamingResponse" .-> CF_2
     CF_2 -. "Tunnel stream" .-> Edge_2
@@ -89,11 +75,11 @@ flowchart RL
 
 | 構成要素 | 役割 |
 |:---|:---|
-| **Chat UI — Inline** | Colab 出力セル内に描画。`Direct`（カーネル内部通信）と `Tunnel (Backup)` をタブで切替可能 |
-| **Chat UI — Standalone** | ブラウザ別タブで動作する独立 UI。Cloudflare Tunnel 経由で他端末からもアクセス可能 |
-| **Ollama Server** | `OLLAMA_HOST=0.0.0.0:11434` で起動。Flash Attention・KV キャッシュ最適化済み |
-| **Cloudflare Tunnel** | 登録・トークン不要で公開 URL を発行。Standalone モードは専用ポート（11435）で FastAPI をプロキシ |
-| **Web Search RAG** | DuckDuckGo 検索結果をコンテキストとして LLM に渡す RAG 機能。UI のトグルで ON/OFF 可能 |
+| **Chat UI — Inline** | Colab 出力セル内に描画。Colab のカーネル内部通信で Ollama とやり取りする |
+| **Chat UI — Standalone** | ブラウザ別タブで動作する独立 UI。Cloudflare Tunnel 経由で他端末からもアクセス可能。公開するのはチャットと検索の API だけ |
+| **Ollama Server** | `localhost:11434` で起動し、外部には公開しない。Flash Attention・KV キャッシュ最適化済み |
+| **Cloudflare Tunnel** | 登録・トークン不要で公開 URL を発行。Standalone モードの FastAPI（ポート 11435）だけを公開 |
+| **Web Search RAG** | ddgs による Web 検索（DuckDuckGo・Bing・Google などのメタ検索）の結果をコンテキストとして LLM に渡す RAG 機能。UI のトグルで ON/OFF 可能 |
 | **Model (VRAM)** | T4 GPU の VRAM にロード。起動時にウォームアップまで自動実行 |
 
 #### 主な特徴
@@ -103,7 +89,7 @@ flowchart RL
 - Cloudflare Tunnel を使用するため、ngrok アカウント・トークン不要
 - モデルを UI で選択し、プルからウォームアップまで自動実行
 - Inline と Standalone の 2 つのチャットモードを選択可能
-- **DuckDuckGo を使ったWeb検索 RAG 機能**（UI トグルで ON/OFF、検索結果の出典リンクを表示）
+- **ddgs による Web 検索 RAG 機能**（DuckDuckGo・Bing・Google などのメタ検索。UI トグルで ON/OFF、検索結果の出典リンクを表示）
 - メッセージのコピー・編集・リトライ、Markdown レンダリングをサポート
 
 ### クイックスタート
@@ -128,24 +114,21 @@ https://colab.research.google.com/github/hiroaki-com/colab-ollama-private-chat/b
 
 #### Inline モード
 
-Colab の出力セル内で動作します。通信方式をタブで切替可能です。
-
-| モード | 説明 |
-|:---|:---|
-| **Direct**（推奨） | Colab カーネル内部通信を使用。高速で安定しています |
-| **Tunnel (Backup)** | Cloudflare Tunnel 経由で接続。Direct が不安定な場合のバックアップ |
+Colab の出力セル内で動作します。Colab のカーネル内部通信を使うため、高速で安定しています。
 
 #### Standalone モード
 
 ブラウザの別タブで動作する独立した UI です。FastAPI サーバーと専用 Cloudflare Tunnel が起動し、表示される URL にアクセスするだけで使用できます。スマートフォンなど他の端末への共有も可能です。
 
+> ⚠️ 発行される URL には認証がありません。URL を知る人は誰でも利用できるため、共有する相手に注意してください。
+
 ### Web 検索 RAG
 
 https://github.com/user-attachments/assets/cf1d710a-5874-42d7-9c35-97fbb8198ca9
 
-`Server` セルの実行時に DuckDuckGo 検索エンジンが初期化され、Chat UI のトグルボタン（🔍 Web検索）で ON/OFF を切り替えられます。
+`Server` セルの実行時に Web 検索（ddgs）が初期化され、Chat UI のトグルボタン（🔍 Web検索）で ON/OFF を切り替えられます。
 
-ON にした状態でメッセージを送信すると、LLM がユーザー入力から検索キーワードを自動抽出し、DuckDuckGo で検索した結果をコンテキストとして付加した上で回答を生成します。AI の応答には参照した出典リンクが表示されます。
+ON にした状態でメッセージを送信すると、LLM が直前の会話を踏まえて検索クエリを作成し、ddgs（DuckDuckGo・Bing・Google などのメタ検索）で検索した結果をコンテキストとして付加した上で回答を生成します。AI の応答には参照した出典リンクが表示されます。
 
 #### 検索パラメータ
 
@@ -158,7 +141,7 @@ ON にした状態でメッセージを送信すると、LLM がユーザー入�
 | `SEARCH_TIME_LIMIT` | 検索対象の期間フィルター（制限なし／当日／1週間／1ヶ月／1年） | `制限なし` |
 | `SEARCH_REGION` | 検索対象の地域・言語（日本／全世界／米国 など） | `日本` |
 
-検索結果は 5 分間キャッシュされます。DuckDuckGo のレート制限が発生した場合は、少し時間を置いて再試行してください。
+検索結果は 5 分間キャッシュされます。検索エンジンのレート制限が発生した場合は、少し時間を置いて再試行してください。
 
 ### モデル設定
 
@@ -186,7 +169,7 @@ num_ctx    = 8192
 - LLM Engine: Ollama
 - Tunnel: Cloudflare Tunnel (cloudflared)
 - Standalone Server: FastAPI / uvicorn / httpx
-- Web Search RAG: DuckDuckGo Search (ddgs) / cachetools
+- Web Search RAG: ddgs（DuckDuckGo・Bing・Google などのメタ検索）/ cachetools
 - UI: ipywidgets · marked.js · DOMPurify
 
 ### ライセンス
@@ -198,7 +181,7 @@ MIT License. 詳細は [LICENSE](LICENSE) を参照してください。
 - [Ollama](https://ollama.com/) — ローカル LLM 実行エンジン
 - [Google Colab](https://colab.research.google.com/) — 無料 GPU 環境
 - [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) — 登録不要のセキュアトンネリング
-- [DuckDuckGo Search](https://pypi.org/project/ddgs/) — プライバシー重視のWeb検索エンジン
+- [ddgs](https://pypi.org/project/ddgs/) — 複数の検索エンジンを横断するメタ検索ライブラリ
 
 ### サポート
 
