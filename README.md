@@ -79,7 +79,7 @@ flowchart RL
 | **Chat UI — Standalone** | ブラウザ別タブで動作する独立 UI。Cloudflare Tunnel 経由で他端末からもアクセス可能。公開するのはチャットと検索の API だけ |
 | **Ollama Server** | `localhost:11434` で起動し、外部には公開しない。Flash Attention・KV キャッシュ最適化済み |
 | **Cloudflare Tunnel** | 登録・トークン不要で公開 URL を発行。Standalone モードの FastAPI（ポート 11435）だけを公開 |
-| **Web Search RAG** | ddgs による Web 検索（DuckDuckGo・Bing・Google などのメタ検索）の結果をコンテキストとして LLM に渡す RAG 機能。UI のトグルで ON/OFF 可能 |
+| **Web Search RAG** | ddgs による Web 検索（DuckDuckGo・Brave・Yahoo などのメタ検索）の結果をコンテキストとして LLM に渡す RAG 機能。UI のトグルで ON/OFF 可能 |
 | **Model (VRAM)** | T4 GPU の VRAM にロード。起動時にウォームアップまで自動実行 |
 
 #### 主な特徴
@@ -89,7 +89,7 @@ flowchart RL
 - Cloudflare Tunnel を使用するため、ngrok アカウント・トークン不要
 - モデルを UI で選択し、プルからウォームアップまで自動実行
 - Inline と Standalone の 2 つのチャットモードを選択可能
-- **ddgs による Web 検索 RAG 機能**（DuckDuckGo・Bing・Google などのメタ検索。UI トグルで ON/OFF、検索結果の出典リンクを表示）
+- **ddgs による Web 検索 RAG 機能**（DuckDuckGo・Brave・Yahoo などのメタ検索。UI トグルで ON/OFF、検索結果の出典リンクを表示）
 - 思考（thinking）対応モデルでは、思考の ON/OFF を UI トグルで切り替え可能（既定は OFF で高速に応答）
 - メッセージのコピー・編集・リトライ、Markdown レンダリングをサポート
 
@@ -129,7 +129,7 @@ https://github.com/user-attachments/assets/cf1d710a-5874-42d7-9c35-97fbb8198ca9
 
 `Server` セルの実行時に Web 検索（ddgs）が初期化され、Chat UI のトグルボタン（🔍 Web検索）で ON/OFF を切り替えられます。
 
-ON にした状態でメッセージを送信すると、LLM が直前の会話を踏まえて検索クエリを作成し、ddgs（DuckDuckGo・Bing・Google などのメタ検索）で検索した結果をコンテキストとして付加した上で回答を生成します。AI の応答には参照した出典リンクが表示されます。
+ON にした状態でメッセージを送信すると、LLM が直前の会話を踏まえて検索クエリを作成し、ddgs（DuckDuckGo・Brave・Yahoo などのメタ検索）で検索した結果をコンテキストとして付加した上で回答を生成します。AI の応答には参照した出典リンクが表示されます。
 
 #### 検索パラメータ
 
@@ -142,7 +142,7 @@ ON にした状態でメッセージを送信すると、LLM が直前の会話�
 | `SEARCH_TIME_LIMIT` | 検索対象の期間フィルター（制限なし／当日／1週間／1ヶ月／1年） | `制限なし` |
 | `SEARCH_REGION` | 検索対象の地域・言語（日本／全世界／米国 など） | `日本` |
 
-検索結果は 5 分間キャッシュされます。検索エンジンのレート制限が発生した場合は、少し時間を置いて再試行してください。
+出典 URL を含む結果が得られなかった場合は、検索エンジンを変えて自動的に再検索します。検索結果は 5 分間キャッシュされます。検索エンジンのレート制限が発生した場合は、少し時間を置いて再試行してください。
 
 ### 思考（thinking）モード
 
@@ -199,7 +199,7 @@ num_ctx    = 8192
 - LLM Engine: Ollama
 - Tunnel: Cloudflare Tunnel (cloudflared)
 - Standalone Server: FastAPI / uvicorn / httpx
-- Web Search RAG: ddgs（DuckDuckGo・Bing・Google などのメタ検索）
+- Web Search RAG: ddgs（DuckDuckGo・Brave・Yahoo などのメタ検索）
 - UI: ipywidgets · marked.js · DOMPurify
 
 ### ライセンス

@@ -79,7 +79,7 @@ flowchart RL
 | **Chat UI — Standalone** | A standalone UI in a separate browser tab. Accessible from other devices via Cloudflare Tunnel. Only the chat and search APIs are exposed |
 | **Ollama Server** | Runs on `localhost:11434` and is not exposed. Flash Attention and KV cache optimizations enabled |
 | **Cloudflare Tunnel** | Issues a public URL with no sign-up or token required. Exposes only Standalone mode's FastAPI (port 11435) |
-| **Web Search RAG** | Augments LLM responses with web search results from ddgs (a metasearch across DuckDuckGo, Bing, Google, etc.). Toggle ON/OFF from the chat UI |
+| **Web Search RAG** | Augments LLM responses with web search results from ddgs (a metasearch across DuckDuckGo, Brave, Yahoo, etc.). Toggle ON/OFF from the chat UI |
 | **Model (VRAM)** | Loaded into T4 GPU VRAM. Warmup runs automatically on startup |
 
 #### Key Features
@@ -89,7 +89,7 @@ flowchart RL
 - Uses Cloudflare Tunnel — no ngrok account or token required
 - Select a model in the UI; pull and warmup run automatically
 - Two chat modes: Inline and Standalone
-- **Web Search RAG powered by ddgs** (metasearch across DuckDuckGo, Bing, Google, etc.) — toggle ON/OFF in the chat UI, with source links displayed alongside responses
+- **Web Search RAG powered by ddgs** (metasearch across DuckDuckGo, Brave, Yahoo, etc.) — toggle ON/OFF in the chat UI, with source links displayed alongside responses
 - Thinking toggle for thinking-capable models (off by default for fast replies)
 - Supports message copy, edit, retry, and Markdown rendering
 
@@ -129,7 +129,7 @@ https://github.com/user-attachments/assets/cf1d710a-5874-42d7-9c35-97fbb8198ca9
 
 When the `Server` cell runs, web search (ddgs) is initialized. Toggle it on or off using the 🔍 Web Search button in the chat UI.
 
-When enabled, the LLM writes a search query that takes the recent conversation into account, fetches results with ddgs (a metasearch across DuckDuckGo, Bing, Google, etc.), and uses them as context to generate a grounded response. Source links for the retrieved results are displayed below the AI's reply.
+When enabled, the LLM writes a search query that takes the recent conversation into account, fetches results with ddgs (a metasearch across DuckDuckGo, Brave, Yahoo, etc.), and uses them as context to generate a grounded response. Source links for the retrieved results are displayed below the AI's reply.
 
 #### Search Parameters
 
@@ -142,7 +142,7 @@ The following parameters can be configured at the top of the `Server` cell.
 | `SEARCH_TIME_LIMIT` | Time filter for search results (None / Today / 1 Week / 1 Month / 1 Year) | `None` |
 | `SEARCH_REGION` | Region/language for search (English (US) / English (UK) / Japanese / Global / etc.) | `English (US)` |
 
-Search results are cached for 5 minutes. If a search engine rate limit error occurs, wait a moment before retrying.
+If no result comes back with a source URL, the search is retried automatically with other engines. Search results are cached for 5 minutes. If a search engine rate limit error occurs, wait a moment before retrying.
 
 ### Thinking Mode
 
@@ -199,7 +199,7 @@ Transient failures of external services are retried inside the cell (Ollama inst
 - LLM Engine: Ollama
 - Tunnel: Cloudflare Tunnel (cloudflared)
 - Standalone Server: FastAPI / uvicorn / httpx
-- Web Search RAG: ddgs (metasearch: DuckDuckGo, Bing, Google, etc.)
+- Web Search RAG: ddgs (metasearch: DuckDuckGo, Brave, Yahoo, etc.)
 - UI: ipywidgets · marked.js · DOMPurify
 
 ### License
