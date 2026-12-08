@@ -182,6 +182,17 @@ Find available model names at [https://ollama.com/search](https://ollama.com/sea
 | 14B | Medium | Practical range |
 | 20B+ | Slow | Not recommended |
 
+### Troubleshooting
+
+Transient failures of external services are retried inside the cell (Ollama install up to 3 times; the Cloudflare Tunnel URL up to 3 times with a growing wait). If a cell still stops:
+
+| Symptom | What to do |
+|:---|:---|
+| `Installing Ollama failed` | Wait a moment and re-run the `Ollama Server` cell |
+| `Failed to retrieve Cloudflare Tunnel URL` | Usually trycloudflare rate limiting (429). Wait a few minutes and re-run the `Chat UI — Standalone` cell, or use Inline mode meanwhile |
+| The Standalone URL does not open right away | DNS can take a few seconds to propagate. Wait and reload |
+| Re-running does not help | Use "Runtime" → "Disconnect and delete runtime", then run the cells again from the top |
+
 ### Tech Stack
 
 - Runtime: Google Colab (Python 3.10+)
